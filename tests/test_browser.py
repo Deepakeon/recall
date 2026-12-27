@@ -1,9 +1,7 @@
 import asyncio
 
 import pytest
-import recall
-
-from textual.widgets import DataTable, Input, TextArea
+from textual.widgets import DataTable, Input, Select, TextArea
 
 import recall
 from recall import Browser
@@ -26,7 +24,7 @@ def test_copy_selected_command_without_running_it(tmp_path, monkeypatch, clipboa
         app = Browser(tmp_path)
         async with app.run_test() as pilot:
             table = app.query_one(DataTable)
-            assert list(map(str, table.get_row_at(1))) == ["☆", "2", command]
+            assert list(map(str, table.get_row_at(1))) == ["☆", "2", "Other", command]
             field = app.query_one(Input)
             assert field.has_focus
             await pilot.press("down")
@@ -77,7 +75,7 @@ def test_search_at_launch_and_while_browsing(tmp_path):
             field = app.query_one(Input)
 
             def commands():
-                return [str(table.get_row_at(i)[2]) for i in range(table.row_count)]
+                return [str(table.get_row_at(i)[3]) for i in range(table.row_count)]
 
             expected = ["docker", "docker ps", "docker run", "docker ls", "echo docker"]
             assert commands() == expected
@@ -144,21 +142,21 @@ def test_bookmarks_survive_reopening_and_can_be_removed_in_either_view(tmp_path)
             app = pilot.app
             table = app.query_one(DataTable)
             await pilot.press("down", "ctrl+b")
-            assert list(map(str, table.get_row_at(1))) == ["★", "2", "git status"]
+            assert list(map(str, table.get_row_at(1))) == ["★", "2", "Git", "git status"]
             assert table.cursor_row == 1
             await pilot.press("up", "ctrl+b", "ctrl+b")
-            assert list(map(str, table.get_row_at(0))) == ["☆", "1", "pwd"]
+            assert list(map(str, table.get_row_at(0))) == ["☆", "1", "Other", "pwd"]
 
         async with Browser(tmp_path, saved_only=True).run_test() as pilot:
             table = pilot.app.query_one(DataTable)
             assert table.row_count == 1
-            assert list(map(str, table.get_row_at(0))) == ["★", "2", "git status"]
+            assert list(map(str, table.get_row_at(0))) == ["★", "2", "Git", "git status"]
 
         history.write_text("pwd\n")
         async with Browser(tmp_path, saved_only=True).run_test() as pilot:
             app = pilot.app
             table = app.query_one(DataTable)
-            assert list(map(str, table.get_row_at(0))) == ["★", "0", "git status"]
+            assert list(map(str, table.get_row_at(0))) == ["★", "0", "Git", "git status"]
             await pilot.press("ctrl+b")
             assert table.row_count == 0
             assert "No bookmarked commands" in str(app.query_one("#empty").content)
@@ -166,7 +164,7 @@ def test_bookmarks_survive_reopening_and_can_be_removed_in_either_view(tmp_path)
         history.write_text("git status\ngit status\n")
         async with Browser(tmp_path).run_test() as pilot:
             table = pilot.app.query_one(DataTable)
-            assert list(map(str, table.get_row_at(0))) == ["☆", "2", "git status"]
+            assert list(map(str, table.get_row_at(0))) == ["☆", "2", "Git", "git status"]
 
     asyncio.run(browse())
 
@@ -191,3 +189,49 @@ def test_saved_cli_option_opens_bookmark_search(monkeypatch):
     result = CliRunner().invoke(cli, ["--saved", "git"])
     assert result.exit_code == 0
     assert opened == [("git", True)]
+
+
+def test_categories_are_local_and_filter_search_results(tmp_path):
+    marker = tmp_path / "unexpected"
+    fixtures = {
+        "git status": "Git",
+        "/usr/bin/git log": "Git",
+        "sudo docker ps": "Containers",
+        "env NODE_ENV=test pnpm test": "JavaScript",
+        "PYTHONPATH=src python3.11 -m pytest": "Python",
+        "git status|python3 -m json.tool": "Git",
+        "docker ps && git status": "Containers",
+        "sudo -u git": "Other",
+        "git 'unfinished": "Other",
+        r"FOO=bar\ngit status": "Other",
+        f"touch {marker}": "Other",
+    }
+    (tmp_path / ".bash_history").write_text(
+        "\n".join(command.replace(r"\n", "\\\n") for command in fixtures) + "\n"
+    )
+
+    async def browse():
+        app = Browser(tmp_path)
+        async with app.run_test() as pilot:
+            table = app.query_one(DataTable)
+            field = app.query_one(Input)
+
+            def displayed():
+                return {str(row[3]): str(row[2])
+                        for row in (table.get_row_at(i) for i in range(table.row_count))}
+
+            assert displayed() == fixtures
+            await pilot.press("tab")
+            assert app.query_one(Select).has_focus
+            await pilot.press("enter", "down", "enter")
+            assert set(displayed().values()) == {"Containers"}
+
+            await pilot.press("shift+tab", *"git")
+            assert set(displayed()) == {"docker ps && git status"}
+            await pilot.press("tab", "enter", "up", "enter")
+            assert field.value == "git"
+            assert "git status" in displayed()
+            assert "docker ps && git status" in displayed()
+
+    asyncio.run(browse())
+    assert not marker.exists()

@@ -1,5 +1,6 @@
 import os
 import re
+import shlex
 import sqlite3
 import subprocess
 from collections.abc import Iterator
@@ -8,12 +9,13 @@ from pathlib import Path
 from shutil import which
 
 import typer
+from textual import on
 from rapidfuzz import fuzz, process
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.screen import ModalScreen
-from textual.widgets import DataTable, Footer, Header, Input, Static, TextArea
+from textual.widgets import DataTable, Footer, Header, Input, Select, Static, TextArea
 
 
 SENSITIVE = re.compile(
@@ -88,10 +90,53 @@ def set_bookmark(home: Path, command: str, saved: bool) -> None:
             db.execute("DELETE FROM bookmarks WHERE command = ?", (command,))
 
 
+TOOL_CATEGORIES = {
+    "git": "Git",
+    "docker": "Containers",
+    "podman": "Containers",
+    "docker-compose": "Containers",
+    "npm": "JavaScript",
+    "npx": "JavaScript",
+    "pnpm": "JavaScript",
+    "yarn": "JavaScript",
+    "node": "JavaScript",
+    "bun": "JavaScript",
+    "pip": "Python",
+    "pip3": "Python",
+    "uv": "Python",
+    "pytest": "Python",
+}
+CATEGORIES = sorted({*TOOL_CATEGORIES.values(), "Other"})
+ALL_CATEGORIES = "All categories"
+
+
+def categorize(command: str) -> str:
+    lexer = shlex.shlex(command.lstrip(), posix=True, punctuation_chars="();<>|&\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return "Other"
+
+    for token in tokens:
+        if re.match(r"[A-Za-z_][A-Za-z_0-9]*=", token):
+            continue
+        executable = token.rsplit("/", 1)[-1]
+        if executable in {"sudo", "env"}:
+            continue
+        if re.fullmatch(r"python(?:[23](?:\.\d+)?)?", executable):
+            return "Python"
+        return TOOL_CATEGORIES.get(executable, "Other")
+    return "Other"
+
+
 class HistorySearch:
     def __init__(self, recent_rows: list[HistoryRow]):
         self.rows = recent_rows
         self.commands = [command.casefold() for command, _, _ in recent_rows]
+        self.categories = {command: categorize(command) for command, _, _ in recent_rows}
 
     def find(self, query: str) -> list[HistoryRow]:
         query = query.strip().casefold()
@@ -205,6 +250,10 @@ class Browser(App[str | None]):
     def compose(self) -> ComposeResult:
         yield Header()
         yield Input(self.initial_query, placeholder="Search commands")
+        yield Select(
+            [(category, category) for category in (ALL_CATEGORIES, *CATEGORIES)],
+            allow_blank=False, value=ALL_CATEGORIES, id="category",
+        )
         yield Static("", id="empty")
         yield DataTable(cursor_type="row")
         yield Static("", id="clipboard-status")
@@ -212,24 +261,32 @@ class Browser(App[str | None]):
 
     def on_mount(self) -> None:
         self.search = HistorySearch(refresh(self.home, saved_only=self.saved_only))
-        self.query_one(DataTable).add_columns("Saved", "Uses", "Command")
+        self.query_one(DataTable).add_columns("Saved", "Uses", "Category", "Command")
         self.show_results(self.initial_query)
         self.query_one(Input).focus()
 
     def show_results(self, query: str, cursor_row: int = 0) -> None:
         table = self.query_one(DataTable)
         table.clear()
-        self.results = self.search.find(query)
+        category = self.query_one("#category", Select).value
+        self.results = [
+            row for row in self.search.find(query)
+            if category == ALL_CATEGORIES or self.search.categories[row[0]] == category
+        ]
         for command, count, saved in self.results:
             display = "".join(c if c.isprintable() else repr(c)[1:-1] for c in command)
-            table.add_row("★" if saved else "☆", str(count), Text(display))
+            table.add_row(
+                "★" if saved else "☆", str(count), self.search.categories[command], Text(display)
+            )
 
         if table.row_count:
             table.move_cursor(row=min(cursor_row, table.row_count - 1))
 
         message = self.query_one("#empty", Static)
         message.display = not table.row_count
-        if self.search.rows:
+        if self.search.rows and category != ALL_CATEGORIES:
+            message.update("No matches in this category. Choose All categories to widen the search.")
+        elif self.search.rows:
             source = "bookmarked" if self.saved_only else "recent"
             message.update(f"No matches. Clear the search field to see {source} commands.")
         elif self.saved_only:
@@ -241,13 +298,21 @@ class Browser(App[str | None]):
         self.query_one("#clipboard-status", Static).update("")
         self.show_results(event.value)
 
+    @on(Select.Changed, "#category")
+    def on_category_changed(self) -> None:
+        self.show_results(self.query_one(Input).value)
+
     def on_data_table_row_highlighted(self) -> None:
         self.query_one("#clipboard-status", Static).update("")
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         browsing_actions = {"copy_result", "run_result", "toggle_bookmark", "previous_result", "next_result"}
-        if action in browsing_actions and isinstance(self.screen, (ManualCopy, ConfirmRun)):
-            return False
+        if action in browsing_actions:
+            if isinstance(self.screen, (ManualCopy, ConfirmRun)):
+                return False
+            category = self.query_one("#category", Select)
+            if category.has_focus or category.expanded:
+                return False
         return super().check_action(action, parameters)
 
     def action_toggle_bookmark(self) -> None:

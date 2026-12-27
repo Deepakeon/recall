@@ -15,6 +15,8 @@ recall
 
 Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press **Ctrl+C** to copy the selected command. Recall uses pbcopy on macOS or wl-copy, xclip or xsel on Linux. If the clipboard is unavailable, Recall displays the full command for manual copying. Press Esc to return to the results. Search accepts fragments and typos. Stars indicate bookmark status.
 
+Each row shows a category based on its first executable. Tab to the category picker, press Enter, and use the arrow keys to choose a category. Search still applies within that category. Choose **All categories** to clear the filter. Recall recognizes common Git, container, JavaScript, and Python tools. Unknown commands and unsupported wrapper syntax appear under **Other**.
+
 Press **Ctrl+B** to save or remove the selected bookmark. Run `recall --saved` to browse and search saved commands. Bookmarks remain available there after a command leaves shell history. Usage counts reflect the current history files.
 
 Press **Ctrl+R** to preview the selected command. Press Enter to confirm or Esc to cancel. Recall closes the browser before running the command in your configured shell in the current directory. It inherits your current environment and terminal. Shell-local aliases and functions may be unavailable in the new shell process.
