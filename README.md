@@ -13,9 +13,9 @@ python -m pip install .
 recall
 ```
 
-Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press Enter to copy the selected command. Recall uses pbcopy on macOS or wl-copy, xclip or xsel on Linux. If the clipboard is unavailable, Recall displays the full command for manual copying. Press Esc to return to the results. Search accepts fragments and typos. Stars indicate bookmark status. Bookmark editing is planned.
+Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press **Ctrl+C** to copy the selected command. Recall uses pbcopy on macOS or wl-copy, xclip or xsel on Linux. If the clipboard is unavailable, Recall displays the full command for manual copying. Press Esc to return to the results. Search accepts fragments and typos. Stars indicate bookmark status. Bookmark editing is planned.
 
-Press **F5** to preview the selected command. Press Enter to confirm or Esc to cancel. Recall closes the browser before running the command in your configured shell in the current directory. It inherits your current environment and terminal. Shell-local aliases and functions may be unavailable in the new shell process.
+Press **Ctrl+R** to preview the selected command. Press Enter to confirm or Esc to cancel. Recall closes the browser before running the command in your configured shell in the current directory. It inherits your current environment and terminal. Shell-local aliases and functions may be unavailable in the new shell process.
 
 On Ubuntu Wayland, install the `wl-clipboard` package to make `wl-copy` available. On X11, install `xclip` or `xsel`.
 

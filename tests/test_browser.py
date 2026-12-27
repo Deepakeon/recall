@@ -33,6 +33,8 @@ def test_copy_selected_command_without_running_it(tmp_path, monkeypatch, clipboa
             assert table.cursor_row == 1
             assert field.has_focus
             await pilot.press("enter")
+            assert copied == []
+            await pilot.press("ctrl+c")
             assert copied == [command]
             if clipboard_available:
                 assert app.query_one("#clipboard-status").content == "Command copied."
@@ -106,12 +108,12 @@ def test_run_requires_confirmation_and_returns_exact_command(tmp_path):
     async def browse():
         app = Browser(tmp_path)
         async with app.run_test() as pilot:
-            await pilot.press("down", "f5")
+            await pilot.press("down", "ctrl+r")
             assert app.screen.query_one(TextArea).text == command
             await pilot.press("escape")
             assert app.is_running
             assert app.return_value is None
-            await pilot.press("f5", "enter")
+            await pilot.press("ctrl+r", "enter")
             assert not app.is_running
             assert app.return_value == command
 

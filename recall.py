@@ -169,8 +169,8 @@ class Browser(App[str | None]):
     TITLE = "Recall"
     BINDINGS = [
         ("escape", "quit", "Exit"),
-        Binding("enter", "copy_result", "Copy", priority=True),
-        Binding("f5", "run_result", "Run…", priority=True),
+        Binding("ctrl+c", "copy_result", "Copy", priority=True),
+        Binding("ctrl+r", "run_result", "Run…", priority=True),
         Binding("up", "previous_result", show=False, priority=True),
         Binding("down", "next_result", show=False, priority=True),
     ]
