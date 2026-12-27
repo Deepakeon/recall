@@ -5,3 +5,6 @@ __pycache__/
 *.db
 .env*
 .*_history
+
+*.egg-info/
+build/
