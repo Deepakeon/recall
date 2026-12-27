@@ -8,7 +8,7 @@ Developers often remember what a command did but forget its syntax. Recall helps
 
 Run `recall` to browse history or `recall docker` to start with a query. Show each distinct command once, alongside its usage count and bookmark status.
 
-Use the arrow keys to select a result, Ctrl+B to toggle a bookmark, Enter to copy, and Esc to exit. If clipboard access fails, show the command for manual copying. Never execute a result.
+Use Ctrl plus a letter for actions on a selected command. Ctrl+C copies, Ctrl+R previews the command for execution, and Ctrl+B toggles a bookmark. Use the arrow keys to select a result and Esc to exit. If clipboard access fails, show the full command for manual copying. Run a command only after the user confirms the preview.
 
 Use `recall --saved` to browse bookmarks and `recall --stats` to see the most frequently used commands.
 
@@ -40,7 +40,7 @@ For a small set of common tasks, expand plain-language queries using local alias
 
 - Reopen Recall and verify that bookmarks persist and usage counts stay unchanged for identical history.
 
-- Verify that sample token and password assignments never reach SQLite or results. Confirm the full flow works offline and executes no history entries.
+- Verify that sample token and password assignments never reach SQLite or results. Confirm history browsing and copying work offline and never execute an entry. Verify that canceling the run preview leaves the command unexecuted and confirming runs only the previewed command.
 
 ## Future scope
 

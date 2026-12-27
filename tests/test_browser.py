@@ -1,28 +1,51 @@
 import asyncio
 
-from textual.widgets import DataTable, Input
+import pytest
+import recall
 
+from textual.widgets import DataTable, Input, TextArea
+
+import recall
 from recall import Browser
 
 
-def test_keyboard_navigation_never_runs_commands(tmp_path):
+@pytest.mark.parametrize("clipboard_available", [True, False])
+def test_copy_selected_command_without_running_it(tmp_path, monkeypatch, clipboard_available):
+    copied = []
+
+    def fake_clipboard(command):
+        copied.append(command)
+        return clipboard_available
+
+    monkeypatch.setattr(recall, "copy_command", fake_clipboard)
     marker = tmp_path / "unexpected"
     command = f"touch {marker}"
-    (tmp_path / ".bash_history").write_text(f"ls\n{command}\n{command}\n")
+    (tmp_path / ".bash_history").write_text(f"{command}\n{command}\nls\n")
 
     async def browse():
         app = Browser(tmp_path)
         async with app.run_test() as pilot:
             table = app.query_one(DataTable)
-            assert list(map(str, table.get_row_at(0))) == ["☆", "2", command]
+            assert list(map(str, table.get_row_at(1))) == ["☆", "2", command]
             field = app.query_one(Input)
             assert field.has_focus
             await pilot.press("down")
             assert table.cursor_row == 1
-            await pilot.press("up")
             assert field.has_focus
             await pilot.press("enter")
-            assert table.cursor_row == 0
+            assert copied == []
+            await pilot.press("ctrl+c")
+            assert copied == [command]
+            if clipboard_available:
+                assert app.query_one("#clipboard-status").content == "Command copied."
+                await pilot.press("up")
+                assert app.query_one("#clipboard-status").content == ""
+                await pilot.press("down")
+            else:
+                assert app.screen.query_one(TextArea).text == command
+                await pilot.press("escape")
+                assert app.is_running
+            assert table.cursor_row == 1
             await pilot.press("escape")
             assert not app.is_running
 
@@ -76,3 +99,37 @@ def test_search_at_launch_and_while_browsing(tmp_path):
             assert commands()[0] == "pwd"
 
     asyncio.run(browse())
+
+
+def test_run_requires_confirmation_and_returns_exact_command(tmp_path):
+    command = "printf '%s' 'selected command'"
+    (tmp_path / ".bash_history").write_text(command + "\nls\n")
+
+    async def browse():
+        app = Browser(tmp_path)
+        async with app.run_test() as pilot:
+            await pilot.press("down", "ctrl+r")
+            assert app.screen.query_one(TextArea).text == command
+            await pilot.press("escape")
+            assert app.is_running
+            assert app.return_value is None
+            await pilot.press("ctrl+r", "enter")
+            assert not app.is_running
+            assert app.return_value == command
+
+    asyncio.run(browse())
+
+
+def test_cli_runs_confirmed_command_and_preserves_exit_status(tmp_path, monkeypatch):
+    import typer
+    from typer.testing import CliRunner
+
+    cli = typer.Typer()
+    cli.command()(recall.browse)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setattr(Browser, "run", lambda self: "printf tested > ran.txt; exit 7")
+
+    result = CliRunner().invoke(cli, [])
+    assert result.exit_code == 7
+    assert (tmp_path / "ran.txt").read_text() == "tested"
