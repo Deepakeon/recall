@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import subprocess
@@ -143,11 +144,33 @@ class ManualCopy(ModalScreen[None]):
         yield Footer()
 
 
-class Browser(App[None]):
+class ConfirmRun(ModalScreen[bool]):
+    BINDINGS = [("enter", "confirm", "Run"), ("escape", "dismiss", "Cancel")]
+    CSS = """
+    ConfirmRun { align: center middle; }
+    ConfirmRun TextArea { height: 60%; width: 90%; }
+    ConfirmRun Static { width: 90%; }
+    """
+
+    def __init__(self, command: str):
+        super().__init__()
+        self.command = command
+
+    def compose(self) -> ComposeResult:
+        yield Static("Run this command in the current directory? Enter to run, Esc to cancel.")
+        yield TextArea(self.command, read_only=True)
+        yield Footer()
+
+    def action_confirm(self) -> None:
+        self.dismiss(True)
+
+
+class Browser(App[str | None]):
     TITLE = "Recall"
     BINDINGS = [
         ("escape", "quit", "Exit"),
         Binding("enter", "copy_result", "Copy", priority=True),
+        Binding("f5", "run_result", "Run…", priority=True),
         Binding("up", "previous_result", show=False, priority=True),
         Binding("down", "next_result", show=False, priority=True),
     ]
@@ -197,7 +220,8 @@ class Browser(App[None]):
         self.query_one("#clipboard-status", Static).update("")
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        if action in {"copy_result", "previous_result", "next_result"} and isinstance(self.screen, ManualCopy):
+        browsing_actions = {"copy_result", "run_result", "previous_result", "next_result"}
+        if action in browsing_actions and isinstance(self.screen, (ManualCopy, ConfirmRun)):
             return False
         return super().check_action(action, parameters)
 
@@ -212,6 +236,17 @@ class Browser(App[None]):
                 status.update("")
                 self.push_screen(ManualCopy(command))
 
+    def action_run_result(self) -> None:
+        table = self.query_one(DataTable)
+        if self.results:
+            command, _, _ = self.results[table.cursor_row]
+
+            def run_if_confirmed(confirmed: bool | None) -> None:
+                if confirmed:
+                    self.exit(command)
+
+            self.push_screen(ConfirmRun(command), run_if_confirmed)
+
     def action_previous_result(self) -> None:
         table = self.query_one(DataTable)
         if table.row_count:
@@ -224,7 +259,19 @@ class Browser(App[None]):
 
 
 def browse(query: str = typer.Argument("", help="Initial search query.")) -> None:
-    Browser(Path.home(), query).run()
+    command = Browser(Path.home(), query).run()
+    if command is None:
+        return
+
+    shell = os.environ.get("SHELL") or "/bin/sh"
+    try:
+        result = subprocess.run([shell, "-c", command], check=False)
+    except OSError as error:
+        typer.echo(f"Could not start {shell}: {error.strerror}", err=True)
+        raise typer.Exit(1) from error
+    except KeyboardInterrupt:
+        raise typer.Exit(130) from None
+    raise typer.Exit(result.returncode if result.returncode >= 0 else 128 - result.returncode)
 
 
 def main() -> None:

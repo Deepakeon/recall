@@ -97,3 +97,37 @@ def test_search_at_launch_and_while_browsing(tmp_path):
             assert commands()[0] == "pwd"
 
     asyncio.run(browse())
+
+
+def test_run_requires_confirmation_and_returns_exact_command(tmp_path):
+    command = "printf '%s' 'selected command'"
+    (tmp_path / ".bash_history").write_text(command + "\nls\n")
+
+    async def browse():
+        app = Browser(tmp_path)
+        async with app.run_test() as pilot:
+            await pilot.press("down", "f5")
+            assert app.screen.query_one(TextArea).text == command
+            await pilot.press("escape")
+            assert app.is_running
+            assert app.return_value is None
+            await pilot.press("f5", "enter")
+            assert not app.is_running
+            assert app.return_value == command
+
+    asyncio.run(browse())
+
+
+def test_cli_runs_confirmed_command_and_preserves_exit_status(tmp_path, monkeypatch):
+    import typer
+    from typer.testing import CliRunner
+
+    cli = typer.Typer()
+    cli.command()(recall.browse)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setattr(Browser, "run", lambda self: "printf tested > ran.txt; exit 7")
+
+    result = CliRunner().invoke(cli, [])
+    assert result.exit_code == 7
+    assert (tmp_path / "ran.txt").read_text() == "tested"
