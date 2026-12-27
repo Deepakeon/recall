@@ -1,36 +1,53 @@
 # Recall
 
-Browse local Bash and Zsh history, copy an entry, or run it after confirming. Requires Python 3.11 or newer.
+Recall is an offline terminal browser for Bash and Zsh history. Search past commands, bookmark them, and copy or run a selected entry.
 
-## Install and run
+## Local setup
 
-From the repository root:
+Use Python 3.11 or newer on Linux or macOS.
 
 ```sh
+git clone https://github.com/Deepakeon/recall.git
+cd recall
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
+python3 -m pip install -e .
 recall
 ```
 
-Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press **Ctrl+C** to copy the selected command. Recall uses pbcopy on macOS or wl-copy, xclip or xsel on Linux. If the clipboard is unavailable, Recall displays the full command for manual copying. Press Esc to return to the results. Search accepts fragments and typos. Stars indicate bookmark status.
+If you already have a virtual environment, activate it and start at the install command.
 
-Each row shows a category based on its first executable. Tab to the category picker, press Enter, and use the arrow keys to choose a category. Search still applies within that category. Choose **All categories** to clear the filter. Recall recognizes common Git, container, JavaScript, and Python tools. Unknown commands and unsupported wrapper syntax appear under **Other**.
+## Everyday use
 
-Press **Ctrl+B** to save or remove the selected bookmark. Run `recall --saved` to browse and search saved commands. Bookmarks remain available there after a command leaves shell history. Usage counts reflect the current history files.
+| Command | What it does |
+| --- | --- |
+| `recall` | Browse recent commands. Type to search by fragment or with a typo. |
+| `recall docker` | Open the browser with a search query. |
+| `recall --saved` | Browse and search bookmarks, even after entries leave shell history. |
+| `recall --stats` | Print commands by usage count, highest first. Add a query or `--saved` to narrow the report. |
+| `recall --stats \| less` | Page through the report. Press Space for the next page or `q` to quit. |
 
-Press **Ctrl+R** to preview the selected command. Press Enter to confirm or Esc to cancel. Recall closes the browser before running the command in your configured shell in the current directory. It inherits your current environment and terminal. Shell-local aliases and functions may be unavailable in the new shell process.
+| Key | What it does |
+| --- | --- |
+| ↑ / ↓ | Move through results while typing. |
+| Tab | From search, reach the category picker. Press Enter to open it and choose **All categories** to clear the filter. |
+| Ctrl+B | Add or remove a bookmark. |
+| Ctrl+C | Copy the selected command. |
+| Ctrl+R | Preview the selected command. Press Enter to run it in the current directory or Esc to cancel. |
+| Esc | Close the current dialog or exit the browser. |
 
-On Ubuntu Wayland, install the `wl-clipboard` package to make `wl-copy` available. On X11, install `xclip` or `xsel`.
+Categories are assigned locally by executable. Recall covers common Git, container, JavaScript, and Python tools. Other commands appear under **Other**.
 
-Run `recall --stats` to print one line per distinct command, with the most-used commands first. Each line starts with the count. Ties show the most recent command first. Add a search query or `--saved` to narrow the report.
+On Ubuntu Wayland, install the clipboard helper with `sudo apt install wl-clipboard`. Recall also supports `xclip` or `xsel` on X11 and `pbcopy` on macOS. When no helper works, Recall displays the full command for manual copying.
 
-## History and privacy
+## Local data
 
-On launch, Recall refreshes a plaintext SQLite index at ~/.recall/history.db from ~/.bash_history and ~/.zsh_history. Only commands flushed to disk appear. Counts include occurrences in both files. Timestamped records use Bash or Zsh timestamps. Otherwise file modification time and line order approximate recency across shells.
-
-Recall works offline. It skips common token, password and API key assignments, authorization headers and some secret-bearing flags before indexing. This is best effort. Bare credentials, custom variable names and multiline commands can slip through. Bash history without timestamps can represent multiline commands as separate lines. Use Recall only if storing a local copy is acceptable. To clear the index, quit and delete the database. Remove sensitive entries from shell history before reopening.
+Recall reads commands already written to `~/.bash_history` and `~/.zsh_history` and stores a plaintext index and bookmarks in `~/.recall/history.db`. Secret filtering is best effort. Confirmed commands run in a new process using your configured shell, so session-only aliases and functions may be unavailable.
 
 ## Development
 
-Install with `python -m pip install -e '.[dev]'`, then run `python -m pytest` and `python -m mypy recall.py`. Tests use temporary synthetic history.
+```sh
+python3 -m pip install -e '.[dev]'
+python3 -m pytest -q
+python3 -m mypy recall.py
+```
