@@ -225,6 +225,10 @@ class ConfirmRun(ModalScreen[bool]):
         self.dismiss(True)
 
 
+def display_command(command: str) -> str:
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in command)
+
+
 class Browser(App[str | None]):
     TITLE = "Recall"
     BINDINGS = [
@@ -274,9 +278,8 @@ class Browser(App[str | None]):
             if category == ALL_CATEGORIES or self.search.categories[row[0]] == category
         ]
         for command, count, saved in self.results:
-            display = "".join(c if c.isprintable() else repr(c)[1:-1] for c in command)
             table.add_row(
-                "★" if saved else "☆", str(count), self.search.categories[command], Text(display)
+                "★" if saved else "☆", str(count), self.search.categories[command], Text(display_command(command))
             )
 
         if table.row_count:
@@ -368,11 +371,33 @@ class Browser(App[str | None]):
             table.action_cursor_down()
 
 
+def print_stats(rows: list[HistoryRow], query: str, *, saved_only: bool) -> None:
+    if not rows:
+        typer.echo("No bookmarked commands." if saved_only else "No commands found in Bash or Zsh history.")
+        return
+
+    if query.strip():
+        matching_commands = {command for command, _, _ in HistorySearch(rows).find(query)}
+        rows = [row for row in rows if row[0] in matching_commands]
+        if not rows:
+            typer.echo("No matching commands.")
+            return
+
+    for command, count, _ in sorted(rows, key=lambda row: row[1], reverse=True):
+        typer.echo(f"{count}\t{display_command(command)}")
+
+
 def browse(
     query: str = typer.Argument("", help="Initial search query."),
     saved: bool = typer.Option(False, "--saved", help="Browse bookmarked commands."),
+    stats: bool = typer.Option(False, "--stats", help="Print usage counts by command."),
 ) -> None:
-    command = Browser(Path.home(), query, saved_only=saved).run()
+    home = Path.home()
+    if stats:
+        print_stats(refresh(home, saved_only=saved), query, saved_only=saved)
+        return
+
+    command = Browser(home, query, saved_only=saved).run()
     if command is None:
         return
 

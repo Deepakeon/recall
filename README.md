@@ -23,6 +23,8 @@ Press **Ctrl+R** to preview the selected command. Press Enter to confirm or Esc 
 
 On Ubuntu Wayland, install the `wl-clipboard` package to make `wl-copy` available. On X11, install `xclip` or `xsel`.
 
+Run `recall --stats` to print one line per distinct command, with the most-used commands first. Each line starts with the count. Ties show the most recent command first. Add a search query or `--saved` to narrow the report.
+
 ## History and privacy
 
 On launch, Recall refreshes a plaintext SQLite index at ~/.recall/history.db from ~/.bash_history and ~/.zsh_history. Only commands flushed to disk appear. Counts include occurrences in both files. Timestamped records use Bash or Zsh timestamps. Otherwise file modification time and line order approximate recency across shells.
