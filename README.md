@@ -13,7 +13,7 @@ python -m pip install .
 recall
 ```
 
-Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press Enter to focus the results table. Search accepts fragments and typos. Stars indicate bookmark status. Bookmark editing and copying are planned.
+Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press Enter to copy the selected command. Recall uses pbcopy on macOS or wl-copy, xclip or xsel on Linux. If the clipboard is unavailable, Recall displays the full command for manual copying. Press Esc to return to the results. Search accepts fragments and typos. Stars indicate bookmark status. Bookmark editing is planned.
 
 ## History and privacy
 

@@ -1,15 +1,18 @@
 import re
 import sqlite3
+import subprocess
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from collections.abc import Iterator
+from shutil import which
 
 import typer
 from rapidfuzz import fuzz, process
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.widgets import DataTable, Footer, Header, Input, Static
+from textual.screen import ModalScreen
+from textual.widgets import DataTable, Footer, Header, Input, Static, TextArea
 
 
 SENSITIVE = re.compile(
@@ -96,10 +99,55 @@ class HistorySearch:
         return [self.rows[index] for _, _, index in sorted(matches, key=rank, reverse=True)]
 
 
+def copy_command(command: str) -> bool:
+    for helper, *args in (
+        ("pbcopy",),
+        ("wl-copy",),
+        ("xclip", "-selection", "clipboard"),
+        ("xsel", "--clipboard", "--input"),
+    ):
+        executable = which(helper)
+        if executable is None:
+            continue
+        try:
+            result = subprocess.run(
+                [executable, *args],
+                input=command.encode("utf-8"),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0:
+            return True
+    return False
+
+
+class ManualCopy(ModalScreen[None]):
+    BINDINGS = [("escape", "dismiss", "Back")]
+    CSS = """
+    ManualCopy { align: center middle; }
+    ManualCopy TextArea { height: 60%; width: 90%; }
+    ManualCopy Static { width: 90%; }
+    """
+
+    def __init__(self, command: str):
+        super().__init__()
+        self.command = command
+
+    def compose(self) -> ComposeResult:
+        yield Static("Clipboard unavailable. Select the command and copy it using your terminal.")
+        yield TextArea(self.command, read_only=True)
+        yield Footer()
+
+
 class Browser(App[None]):
     TITLE = "Recall"
     BINDINGS = [
         ("escape", "quit", "Exit"),
+        Binding("enter", "copy_result", "Copy", priority=True),
         Binding("up", "previous_result", show=False, priority=True),
         Binding("down", "next_result", show=False, priority=True),
     ]
@@ -110,12 +158,14 @@ class Browser(App[None]):
         self.home = home
         self.initial_query = query
         self.search = HistorySearch([])
+        self.results: list[HistoryRow] = []
 
     def compose(self) -> ComposeResult:
         yield Header()
         yield Input(self.initial_query, placeholder="Search commands")
         yield Static("", id="empty")
         yield DataTable(cursor_type="row")
+        yield Static("", id="clipboard-status")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -127,7 +177,8 @@ class Browser(App[None]):
     def show_results(self, query: str) -> None:
         table = self.query_one(DataTable)
         table.clear()
-        for command, count, saved in self.search.find(query):
+        self.results = self.search.find(query)
+        for command, count, saved in self.results:
             display = "".join(c if c.isprintable() else repr(c)[1:-1] for c in command)
             table.add_row("★" if saved else "☆", str(count), Text(display))
 
@@ -139,10 +190,27 @@ class Browser(App[None]):
             message.update("No commands found in Bash or Zsh history.")
 
     def on_input_changed(self, event: Input.Changed) -> None:
+        self.query_one("#clipboard-status", Static).update("")
         self.show_results(event.value)
 
-    def on_input_submitted(self) -> None:
-        self.query_one(DataTable).focus()
+    def on_data_table_row_highlighted(self) -> None:
+        self.query_one("#clipboard-status", Static).update("")
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action in {"copy_result", "previous_result", "next_result"} and isinstance(self.screen, ManualCopy):
+            return False
+        return super().check_action(action, parameters)
+
+    def action_copy_result(self) -> None:
+        table = self.query_one(DataTable)
+        if self.results:
+            command, _, _ = self.results[table.cursor_row]
+            status = self.query_one("#clipboard-status", Static)
+            if copy_command(command):
+                status.update("Command copied.")
+            else:
+                status.update("")
+                self.push_screen(ManualCopy(command))
 
     def action_previous_result(self) -> None:
         table = self.query_one(DataTable)
