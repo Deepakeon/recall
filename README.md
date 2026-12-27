@@ -13,7 +13,7 @@ python -m pip install .
 recall
 ```
 
-Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Stars indicate bookmark status. Bookmark editing, search and copying are planned.
+Use ↑ and ↓ to select a row, ← and → to scroll, and Esc to quit. Run `recall docker` to start with a search. The search field starts focused. Type to search and use ↑ and ↓ to move through results while typing. Clear the field to restore recent commands. Press Enter to focus the results table. Search accepts fragments and typos. Stars indicate bookmark status. Bookmark editing and copying are planned.
 
 ## History and privacy
 
