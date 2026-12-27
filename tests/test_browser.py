@@ -133,3 +133,61 @@ def test_cli_runs_confirmed_command_and_preserves_exit_status(tmp_path, monkeypa
     result = CliRunner().invoke(cli, [])
     assert result.exit_code == 7
     assert (tmp_path / "ran.txt").read_text() == "tested"
+
+
+def test_bookmarks_survive_reopening_and_can_be_removed_in_either_view(tmp_path):
+    history = tmp_path / ".bash_history"
+    history.write_text("git status\ngit status\npwd\n")
+
+    async def browse():
+        async with Browser(tmp_path).run_test() as pilot:
+            app = pilot.app
+            table = app.query_one(DataTable)
+            await pilot.press("down", "ctrl+b")
+            assert list(map(str, table.get_row_at(1))) == ["★", "2", "git status"]
+            assert table.cursor_row == 1
+            await pilot.press("up", "ctrl+b", "ctrl+b")
+            assert list(map(str, table.get_row_at(0))) == ["☆", "1", "pwd"]
+
+        async with Browser(tmp_path, saved_only=True).run_test() as pilot:
+            table = pilot.app.query_one(DataTable)
+            assert table.row_count == 1
+            assert list(map(str, table.get_row_at(0))) == ["★", "2", "git status"]
+
+        history.write_text("pwd\n")
+        async with Browser(tmp_path, saved_only=True).run_test() as pilot:
+            app = pilot.app
+            table = app.query_one(DataTable)
+            assert list(map(str, table.get_row_at(0))) == ["★", "0", "git status"]
+            await pilot.press("ctrl+b")
+            assert table.row_count == 0
+            assert "No bookmarked commands" in str(app.query_one("#empty").content)
+
+        history.write_text("git status\ngit status\n")
+        async with Browser(tmp_path).run_test() as pilot:
+            table = pilot.app.query_one(DataTable)
+            assert list(map(str, table.get_row_at(0))) == ["☆", "2", "git status"]
+
+    asyncio.run(browse())
+
+
+def test_saved_cli_option_opens_bookmark_search(monkeypatch):
+    import typer
+    from typer.testing import CliRunner
+
+    opened = []
+
+    class FakeBrowser:
+        def __init__(self, home, query, *, saved_only):
+            opened.append((query, saved_only))
+
+        def run(self):
+            return None
+
+    cli = typer.Typer()
+    cli.command()(recall.browse)
+    monkeypatch.setattr(recall, "Browser", FakeBrowser)
+
+    result = CliRunner().invoke(cli, ["--saved", "git"])
+    assert result.exit_code == 0
+    assert opened == [("git", True)]
