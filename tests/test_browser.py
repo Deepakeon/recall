@@ -1,6 +1,6 @@
 import asyncio
 
-from textual.widgets import DataTable
+from textual.widgets import DataTable, Input
 
 from recall import Browser
 
@@ -35,4 +35,38 @@ def test_empty_and_missing_history(tmp_path):
 
     asyncio.run(browse())
     (tmp_path / ".zsh_history").touch()
+    asyncio.run(browse())
+
+
+def test_search_at_launch_and_while_browsing(tmp_path):
+    (tmp_path / ".bash_history").write_text(
+        "docker ps\ndocker ps\ndocker ls\ndocker run\necho docker\ndocker\npwd\n"
+    )
+
+    async def browse():
+        app = Browser(tmp_path, query="docker")
+        async with app.run_test() as pilot:
+            table = app.query_one(DataTable)
+            field = app.query_one(Input)
+
+            def commands():
+                return [str(table.get_row_at(i)[2]) for i in range(table.row_count)]
+
+            expected = ["docker", "docker ps", "docker run", "docker ls", "echo docker"]
+            assert commands() == expected
+            field.value = "dokcer"
+            await pilot.pause()
+            assert "docker" in commands()
+            field.value = "docker"
+            await pilot.pause()
+            assert commands() == expected
+            field.value = "zzzzzzzzz"
+            await pilot.pause()
+            assert not commands()
+            assert "clear" in str(app.query_one("#empty").content).lower()
+            field.focus()
+            await pilot.press("ctrl+l")
+            await pilot.pause()
+            assert commands()[0] == "pwd"
+
     asyncio.run(browse())

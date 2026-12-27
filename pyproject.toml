@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "recall-cli"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["typer>=0.16,<1", "textual>=8,<9"]
+dependencies = ["typer>=0.16,<1", "textual>=8,<9", "rapidfuzz>=3.9,<5"]
 
 [project.scripts]
 recall = "recall:main"
