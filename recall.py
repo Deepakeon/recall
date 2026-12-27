@@ -8,6 +8,7 @@ import typer
 from rapidfuzz import fuzz, process
 from rich.text import Text
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.widgets import DataTable, Footer, Header, Input, Static
 
 
@@ -97,7 +98,11 @@ class HistorySearch:
 
 class Browser(App[None]):
     TITLE = "Recall"
-    BINDINGS = [("escape", "quit", "Exit"), ("ctrl+l", "clear_search", "Clear search")]
+    BINDINGS = [
+        ("escape", "quit", "Exit"),
+        Binding("up", "previous_result", show=False, priority=True),
+        Binding("down", "next_result", show=False, priority=True),
+    ]
     CSS = "DataTable { height: 1fr; }"
 
     def __init__(self, home: Path, query: str = ""):
@@ -117,7 +122,7 @@ class Browser(App[None]):
         self.search = HistorySearch(refresh(self.home))
         self.query_one(DataTable).add_columns("Saved", "Uses", "Command")
         self.show_results(self.initial_query)
-        self.query_one(DataTable).focus()
+        self.query_one(Input).focus()
 
     def show_results(self, query: str) -> None:
         table = self.query_one(DataTable)
@@ -129,7 +134,7 @@ class Browser(App[None]):
         message = self.query_one("#empty", Static)
         message.display = not table.row_count
         if self.search.rows:
-            message.update("No matches. Press Ctrl+L to clear the search.")
+            message.update("No matches. Clear the search field to see recent commands.")
         else:
             message.update("No commands found in Bash or Zsh history.")
 
@@ -139,8 +144,15 @@ class Browser(App[None]):
     def on_input_submitted(self) -> None:
         self.query_one(DataTable).focus()
 
-    def action_clear_search(self) -> None:
-        self.query_one(Input).clear()
+    def action_previous_result(self) -> None:
+        table = self.query_one(DataTable)
+        if table.row_count:
+            table.action_cursor_up()
+
+    def action_next_result(self) -> None:
+        table = self.query_one(DataTable)
+        if table.row_count:
+            table.action_cursor_down()
 
 
 def browse(query: str = typer.Argument("", help="Initial search query.")) -> None:

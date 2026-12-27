@@ -15,9 +15,13 @@ def test_keyboard_navigation_never_runs_commands(tmp_path):
         async with app.run_test() as pilot:
             table = app.query_one(DataTable)
             assert list(map(str, table.get_row_at(0))) == ["☆", "2", command]
+            field = app.query_one(Input)
+            assert field.has_focus
             await pilot.press("down")
             assert table.cursor_row == 1
-            await pilot.press("up", "enter")
+            await pilot.press("up")
+            assert field.has_focus
+            await pilot.press("enter")
             assert table.cursor_row == 0
             await pilot.press("escape")
             assert not app.is_running
@@ -54,7 +58,8 @@ def test_search_at_launch_and_while_browsing(tmp_path):
 
             expected = ["docker", "docker ps", "docker run", "docker ls", "echo docker"]
             assert commands() == expected
-            field.value = "dokcer"
+            await pilot.press("home", "shift+end", *"dokcer")
+            assert field.value == "dokcer"
             await pilot.pause()
             assert "docker" in commands()
             field.value = "docker"
@@ -64,8 +69,9 @@ def test_search_at_launch_and_while_browsing(tmp_path):
             await pilot.pause()
             assert not commands()
             assert "clear" in str(app.query_one("#empty").content).lower()
-            field.focus()
             await pilot.press("ctrl+l")
+            assert field.value == "zzzzzzzzz"
+            await pilot.press("home", "shift+end", "backspace")
             await pilot.pause()
             assert commands()[0] == "pwd"
 
