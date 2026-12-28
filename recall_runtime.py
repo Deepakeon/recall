@@ -58,9 +58,10 @@ fi
     return prefix + '''autoload -Uz add-zsh-hook
 _recall_capture() {
     local number=$HISTCMD command
+    command=$(fc -ln -1 2>/dev/null) || return
+    [[ $command == \" \"* || -z $command ]] && return
     [[ ${_RECALL_LAST:-} == $number ]] && return
     _RECALL_LAST=$number
-    command=$(fc -ln -1 2>/dev/null) || return
     printf '%s' "$command" | recall --record "$_RECALL_SESSION-$number" >/dev/null 2>&1
 }
 add-zsh-hook precmd _recall_capture

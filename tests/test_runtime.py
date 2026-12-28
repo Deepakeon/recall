@@ -72,9 +72,10 @@ def test_real_shell_hooks(monkeypatch, tmp_path):
         binary.parent.mkdir(parents=True)
         binary.write_text('#!/bin/sh\ncat >> "$HOME/captured"\nprintf "\\n" >> "$HOME/captured"\n')
         binary.chmod(0o755)
-        (home / ('.bashrc' if shell == 'bash' else '.zshrc')).write_text(hook(shell))
+        settings = 'HISTCONTROL=ignorespace\n' if shell == 'bash' else 'setopt HIST_IGNORE_SPACE\n'
+        (home / ('.bashrc' if shell == 'bash' else '.zshrc')).write_text(settings + hook(shell))
         env = dict(os.environ, HOME=str(home), ZDOTDIR=str(home))
-        subprocess.run([shell, '-i'], input='echo hello\necho hello\nexit\n',
+        subprocess.run([shell, '-i'], input='echo hello\n echo hidden\necho hello\nexit\n',
                        text=True, env=env, capture_output=True, timeout=20, check=True)
         commands = [c for c in (home / 'captured').read_text().splitlines() if c]
         assert commands == ['echo hello', 'echo hello']
