@@ -56,7 +56,8 @@ HISTORY_DB = Path(".recall/history.db")
 
 def refresh(home: Path, *, saved_only: bool = False) -> list[HistoryRow]:
     records = [item for shell in ("bash", "zsh")
-               for item in entries(home / f".{shell}_history")]
+               for item in entries(home / f".{shell}_history")
+               if not (home / ".recall/managed").exists()]
     counts: dict[str, int] = {}
     for _, command in sorted(records, key=lambda item: item[0]):
         # Reinsert repeats last so SQLite rowids follow most recent use.
@@ -67,8 +68,9 @@ def refresh(home: Path, *, saved_only: bool = False) -> list[HistoryRow]:
     with closing(sqlite3.connect(database)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS history(command TEXT PRIMARY KEY, uses INTEGER)")
         db.execute("CREATE TABLE IF NOT EXISTS bookmarks(command TEXT PRIMARY KEY)")
-        db.execute("DELETE FROM history")
-        db.executemany("INSERT INTO history VALUES (?, ?)", counts.items())
+        if not (home / ".recall/managed").exists():
+            db.execute("DELETE FROM history")
+            db.executemany("INSERT INTO history VALUES (?, ?)", counts.items())
         if saved_only:
             return db.execute("""
                 SELECT b.command, coalesce(h.uses, 0), 1
@@ -162,6 +164,7 @@ class HistorySearch:
 
 def copy_command(command: str) -> bool:
     for helper, *args in (
+        ("clip.exe",),
         ("pbcopy",),
         ("wl-copy",),
         ("xclip", "-selection", "clipboard"),
@@ -401,7 +404,10 @@ def browse(
     if command is None:
         return
 
-    shell = os.environ.get("SHELL") or "/bin/sh"
+    shell = os.environ.get("SHELL") or (which("bash") if os.name == "nt" else "/bin/sh")
+    if not shell:
+        typer.echo("Bash is required to run commands on Windows.", err=True)
+        raise typer.Exit(1)
     try:
         result = subprocess.run([shell, "-c", command], check=False)
     except OSError as error:
@@ -413,4 +419,6 @@ def browse(
 
 
 def main() -> None:
-    typer.run(browse)
+    from recall_runtime import dispatch
+    if not dispatch():
+        typer.run(browse)
