@@ -116,12 +116,13 @@ def dispatch():
         for shell in ('bash', 'zsh'):
             (root() / f'{shell}.sh').unlink(missing_ok=True)
         target = root() if '--purge' in args else root() / 'bin'
-        if os.name == 'nt':
+        if os.name == 'nt' and target in Path(sys.executable).parents:
             env = dict(os.environ, RECALL_REMOVE=str(target))
             subprocess.Popen(['powershell.exe', '-NoProfile', '-Command',
                               f'Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; '
                               'Remove-Item -LiteralPath $env:RECALL_REMOVE -Recurse -Force'],
-                             env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+                             env=env, cwd=os.environ.get('SystemRoot', 'C:\\Windows'),
+                             creationflags=subprocess.CREATE_NO_WINDOW)
         elif target.exists():
             shutil.rmtree(target)
         print('Uninstalled. Restart your shells. Data retained unless --purge was supplied.')
