@@ -125,7 +125,7 @@ def test_cli_runs_confirmed_command_and_preserves_exit_status(tmp_path, monkeypa
     cli = typer.Typer()
     cli.command()(recall.browse)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setenv("SHELL", __import__("shutil").which("bash") or "/bin/sh")
     monkeypatch.setattr(Browser, "run", lambda self: "printf tested > ran.txt; exit 7")
 
     result = CliRunner().invoke(cli, [])
